@@ -6,64 +6,129 @@
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.55}
 a{color:var(--accent)}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 22px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(11,15,23,.92);backdrop-filter:blur(8px);z-index:10;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:12px}
-.logo{font-size:34px;color:var(--accent);line-height:1}
-.brand h1{margin:0;font-size:22px;letter-spacing:.3px}
-.tagline{margin:0;color:var(--muted);font-size:13px}
-.topbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* ---------- Top bar ---------- */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 22px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(11,15,23,.92);backdrop-filter:blur(8px);z-index:10;flex-wrap:nowrap}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{font-size:28px;color:var(--accent);line-height:1}
+.brand h1{margin:0;font-size:20px;letter-spacing:.3px;white-space:nowrap}
+.tagline{margin:0;color:var(--muted);font-size:12.5px;white-space:nowrap}
+.topbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
 .btn{border:1px solid var(--border);border-radius:10px;padding:9px 16px;font-size:14px;cursor:pointer;background:var(--panel2);color:var(--text)}
 .btn-primary{background:linear-gradient(135deg,#0891b2,#7c3aed);border:none;color:#fff;font-weight:600}
 .btn-primary:disabled{opacity:.45;cursor:not-allowed}
+.btn-connect{background:#fff;border:none;color:#0b0f17;font-weight:600}
 .btn-ghost{background:transparent}
-.btn:hover{filter:brightness(1.15)}
-.badge{font-size:11px;font-weight:700;letter-spacing:.6px;padding:5px 9px;border-radius:999px;border:1px solid var(--border)}
-.badge-live{color:var(--good);border-color:var(--good)}
-.badge-cached{color:#fbbf24;border-color:#fbbf24}
-.badge-snapshot{color:var(--accent2);border-color:var(--accent2)}
+.btn-icon{display:inline-flex;align-items:center;gap:7px}
+.btn-icon .gear{font-size:16px;line-height:1}
+.lbl-short{display:none}
+.btn:hover{filter:brightness(1.12)}
+
+/* Data-mode dot label (not a button) */
+.badge{font-size:12px;color:var(--muted);white-space:nowrap}
+.badge::before{content:"●";margin-right:6px;font-size:10px;vertical-align:1px}
+.badge-live::before{color:var(--good)}
+.badge-cached::before{color:#fbbf24}
+.badge-snapshot::before{color:var(--accent2)}
+.card-head-right{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+
 .settings{margin:16px 22px 0;padding:16px 18px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius)}
 .settings label{display:block;margin:10px 0;font-size:14px;color:var(--muted)}
 .settings input,.settings select{margin-left:8px}
 .hidden{display:none!important}
 .settings-row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
-main{max-width:1020px;margin:0 auto;padding:22px}
-.hero h2{font-size:30px;margin:8px 0 10px}
-.hero p{color:var(--muted);max-width:760px}
-.market-strip{display:flex;gap:10px;overflow-x:auto;padding:14px 0 4px}
-.coin-chip{flex:0 0 auto;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 14px;min-width:150px}
+
+main{max-width:1020px;margin:0 auto;padding:14px 22px 22px}
+
+/* ---------- Hero + market strip ---------- */
+.hero h2{font-size:26px;margin:4px 0 6px;line-height:1.25}
+.hero p{color:var(--muted);max-width:760px;margin:0;font-size:15px}
+.market-strip-wrap{position:relative;margin-top:10px}
+.market-strip-wrap::after{content:"";position:absolute;top:0;right:0;bottom:0;width:56px;background:linear-gradient(to right,rgba(11,15,23,0),var(--bg));pointer-events:none}
+.market-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 0;scrollbar-width:none;-ms-overflow-style:none}
+.market-strip::-webkit-scrollbar{display:none}
+.coin-chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--border);border-radius:999px;padding:6px 12px;height:34px;font-size:13px;white-space:nowrap}
 .coin-chip .sym{font-weight:700}
-.coin-chip .price{color:var(--muted);font-size:13px}
+.coin-chip .price{color:var(--muted)}
 .up{color:var(--good)} .down{color:var(--bad)}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin:20px 0}
-.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:14px}
-.card-head h3{margin:0;font-size:19px}
+
+/* ---------- Cards ---------- */
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;margin:14px 0}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:12px}
+.card-head h3{margin:0;font-size:18px}
 .muted{color:var(--muted);font-size:13px}
-.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:end}
-.controls label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+
+/* Backtest controls: full-width grid */
+.controls{display:grid;grid-template-columns:1.5fr 1.2fr 1fr 1.2fr auto;gap:12px;align-items:end}
+.controls label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);min-width:0}
+.controls select,.controls input{width:100%}
 select,input[type=number],input[type=password],textarea{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:9px 11px;font-size:14px}
-.chart-wrap{margin-top:16px;background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px}
+
+/* Chart + legend on top */
+.chart-wrap{margin-top:12px;background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:10px 12px 6px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding:2px 2px 6px}
 #chart{width:100%;height:auto;display:block}
-.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding-top:8px}
 .swatch{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
 .swatch-dca{background:var(--accent)} .swatch-lump{background:var(--accent2)} .swatch-invested{background:#64748b}
-.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:16px}
-.metric{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:13px 15px}
-.metric .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
-.metric .v{font-size:21px;font-weight:700;margin-top:3px}
-.metric .s{font-size:12px;color:var(--muted)}
-.disclaimer{color:var(--muted);font-size:12.5px;margin-top:14px}
-.brief-actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+
+/* Metrics: 3 x 2 grid, aligned baselines, semantic colors */
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.metric{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.metric .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+.metric .v{font-size:21px;font-weight:700;margin-top:3px;line-height:1.25}
+.metric .s{font-size:12px;color:var(--muted);margin-top:2px}
+.metric.winner{border-color:var(--accent);background:rgba(34,211,238,.08)}
+.metric.winner .v{color:var(--accent)}
+.metric .pos{color:var(--good);font-weight:600}
+.metric .neg{color:#f87171}
+.metric .v.neg{color:#f87171}
+.disclaimer{color:var(--muted);font-size:12.5px;margin-top:12px}
+
+/* Brief */
+.brief-actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .brief-out{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
 .brief-out h4{margin:14px 0 6px}
 .brief-out h4:first-child{margin-top:0}
 .brief-out ul{margin:6px 0;padding-left:20px}
 textarea{width:100%;font-family:inherit}
-.wallet-out,.commit-out{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px;word-break:break-all}
+
+/* Wallet */
+.wallet-out,.commit-out{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px;overflow-wrap:break-word}
+.mono-break{overflow-wrap:anywhere}
+.sign-hint{font-size:12.5px;color:var(--muted)}
 .about ul{padding-left:20px;color:var(--muted)}
 .about strong{color:var(--text)}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 16px 36px}
+
+/* ---------- Mobile ---------- */
 @media (max-width:640px){
-  .hero h2{font-size:24px}
-  main{padding:14px}
-  .topbar{padding:12px 14px}
+  .topbar{padding:8px 12px;gap:8px}
+  .logo{font-size:24px}
+  .brand h1{font-size:18px}
+  .tagline{display:none}
+  .topbar-actions{gap:8px}
+  .btn{padding:7px 12px;font-size:13px}
+  .btn-icon .btn-label{display:none}
+  .btn-icon{padding:7px 10px}
+  .lbl-full{display:none}
+  .lbl-short{display:inline}
+  main{padding:10px 12px 18px}
+  .hero h2{font-size:21px;margin:2px 0 4px}
+  .hero p{font-size:13.5px;line-height:1.45}
+  .market-strip-wrap{margin-top:8px}
+  .card{padding:12px 14px;margin:10px 0}
+  .card-head{margin-bottom:10px;padding-bottom:6px}
+  .card-head h3{font-size:16px}
+  .card-head .muted{font-size:11.5px}
+  .controls{grid-template-columns:1fr 1fr;gap:8px}
+  .controls .btn-primary{grid-column:1 / -1}
+  .controls label{font-size:12px;gap:4px}
+  select,input[type=number]{padding:8px 9px;font-size:13.5px}
+  .chart-wrap{padding:8px 8px 4px;margin-top:10px}
+  .legend{gap:10px;font-size:11.5px}
+  .metrics{grid-template-columns:repeat(2,1fr);gap:8px}
+  .metric{padding:10px 12px}
+  .metric .v{font-size:18px}
+  .metric.winner{grid-column:1 / -1}
+  .settings{margin:12px 12px 0}
 }
