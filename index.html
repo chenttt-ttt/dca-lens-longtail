@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DCA Lens — Dollar-Cost Averaging Backtester & AI Market Briefs</title>
+<meta name="description" content="Backtest dollar-cost averaging vs lump sum with live CoinGecko data, generate AI-style market briefs, and value your Solana wallet. Built for the Superteam Long Tail hackathon.">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◉</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">◉</div>
+    <div>
+      <h1>DCA Lens</h1>
+      <p class="tagline">Dollar-cost averaging, backtested. Markets, briefed.</p>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <span id="dataMode" class="badge badge-snapshot" title="Data source status">SNAPSHOT DATA</span>
+    <button id="settingsBtn" class="btn btn-ghost" type="button">API Settings</button>
+    <button id="walletBtn" class="btn btn-primary" type="button">Connect Phantom</button>
+  </div>
+</header>
+
+<div id="settingsPanel" class="settings hidden">
+  <h3>CoinGecko API settings</h3>
+  <p>DCA Lens works without a key (public rate limits apply, with caching and a built-in data snapshot as fallback).
+     Paste your own CoinGecko key to raise limits. Your key is stored only in this browser's local storage and is never sent anywhere except CoinGecko.</p>
+  <label>API key <input id="apiKeyInput" type="password" placeholder="CG-... (optional)" autocomplete="off"></label>
+  <label>Key type
+    <select id="apiKeyType">
+      <option value="demo">Demo (api.coingecko.com)</option>
+      <option value="pro">Analyst / Pro (pro-api.coingecko.com)</option>
+    </select>
+  </label>
+  <div class="settings-row">
+    <button id="saveKeyBtn" class="btn btn-primary" type="button">Save</button>
+    <button id="clearKeyBtn" class="btn btn-ghost" type="button">Clear</button>
+    <span id="keyStatus" class="muted"></span>
+  </div>
+</div>
+
+<main>
+  <section class="hero">
+    <h2>What if you had invested a little, every week?</h2>
+    <p>DCA Lens backtests dollar-cost averaging against a lump-sum purchase using real CoinGecko price history,
+       then turns today's market into a readable brief you can share. Built for students and first-time investors who
+       invest small amounts on a schedule.</p>
+    <div id="marketStrip" class="market-strip" aria-label="Top coins by market cap"></div>
+  </section>
+
+  <section class="card" id="backtestCard">
+    <div class="card-head">
+      <h3>1 · DCA Backtest</h3>
+      <span class="muted">Historical simulation · CoinGecko daily prices</span>
+    </div>
+    <div class="controls">
+      <label>Coin
+        <select id="coinSelect"></select>
+      </label>
+      <label>Amount per buy (USD)
+        <input id="amountInput" type="number" min="1" step="1" value="25">
+      </label>
+      <label>Frequency
+        <select id="freqSelect">
+          <option value="1">Daily</option>
+          <option value="7" selected>Weekly</option>
+          <option value="14">Every 2 weeks</option>
+          <option value="30">Monthly</option>
+        </select>
+      </label>
+      <label>Period
+        <select id="periodSelect">
+          <option value="90">Last 90 days</option>
+          <option value="180">Last 180 days</option>
+          <option value="365" selected>Last 12 months</option>
+        </select>
+      </label>
+      <button id="runBtn" class="btn btn-primary" type="button">Run backtest</button>
+    </div>
+    <div id="chartWrap" class="chart-wrap">
+      <svg id="chart" viewBox="0 0 900 360" role="img" aria-label="Portfolio value chart"></svg>
+      <div class="legend">
+        <span><i class="swatch swatch-dca"></i> DCA portfolio value</span>
+        <span><i class="swatch swatch-lump"></i> Lump-sum value</span>
+        <span><i class="swatch swatch-invested"></i> Cumulative invested</span>
+      </div>
+    </div>
+    <div id="metrics" class="metrics"></div>
+    <p class="disclaimer">Backtests use historical prices and ignore fees, spreads and taxes. Past performance does not guarantee future results. This tool is educational, not financial advice.</p>
+  </section>
+
+  <section class="card" id="briefCard">
+    <div class="card-head">
+      <h3>2 · AI Market Brief</h3>
+      <span class="muted">Generated from live CoinGecko data · rules-based synthesis</span>
+    </div>
+    <div class="brief-actions">
+      <button id="briefBtn" class="btn btn-primary" type="button">Generate today's brief</button>
+      <button id="cardBtn" class="btn btn-ghost" type="button">Download share card (PNG)</button>
+      <button id="threadBtn" class="btn btn-ghost" type="button">Draft X thread</button>
+    </div>
+    <article id="briefOut" class="brief-out">
+      <p class="muted">Press “Generate today's brief” to synthesize movers, trend and risk notes from current CoinGecko data.</p>
+    </article>
+    <div id="threadWrap" class="hidden">
+      <h4>X thread draft</h4>
+      <textarea id="threadOut" rows="9" readonly></textarea>
+      <button id="copyThreadBtn" class="btn btn-ghost" type="button">Copy thread</button>
+      <span id="copyStatus" class="muted"></span>
+    </div>
+  </section>
+
+  <section class="card" id="walletCard">
+    <div class="card-head">
+      <h3>3 · Solana Wallet & Plan Commitment</h3>
+      <span class="muted">Phantom · Solana mainnet · read-only + message signing</span>
+    </div>
+    <div id="walletOut" class="wallet-out">
+      <p class="muted">Connect Phantom to see your SOL balance valued at the live CoinGecko price, then sign your DCA plan as a verifiable commitment record. Signing a message costs nothing and moves no funds.</p>
+    </div>
+    <div class="brief-actions">
+      <button id="signPlanBtn" class="btn btn-primary" type="button" disabled>Sign my DCA plan</button>
+    </div>
+    <div id="commitOut" class="commit-out"></div>
+  </section>
+
+  <section class="card about">
+    <h3>How it works</h3>
+    <ul>
+      <li><strong>Data core:</strong> every price, market cap, volume and trend figure comes from the CoinGecko API (live, cached, or the bundled snapshot when rate-limited).</li>
+      <li><strong>Backtest engine:</strong> buys are simulated on each scheduled date at that day's CoinGecko price; the lump-sum baseline invests the same total on day one. Drawdown and money-weighted annual return are computed from the simulated cash flows.</li>
+      <li><strong>Solana integration:</strong> Phantom wallet connection, mainnet balance reads over public RPC, and <code>signMessage</code> plan commitments you can verify against your public key.</li>
+      <li><strong>Honest limits:</strong> no fees/taxes in the simulation, no return promises, and the brief labels its data timestamp so you always know how fresh it is.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p>Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> · Built for the Superteam Long Tail hackathon (Analytics, Data &amp; Media track) · Educational tool, not financial advice.</p>
+</footer>
+
+<script src="config.js" onerror="void 0"></script>
+<script src="app.js"></script>
+</body>
+</html>
