@@ -23,6 +23,8 @@ a{color:var(--accent)}
 .btn-icon .gear{font-size:16px;line-height:1}
 .lbl-short{display:none}
 .btn:hover{filter:brightness(1.12)}
+.btn:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* Data-mode dot label (not a button) */
 .badge{font-size:12px;color:var(--muted);white-space:nowrap}
@@ -75,8 +77,8 @@ select,input[type=number],input[type=password],textarea{background:var(--panel2)
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
 .metric{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
 .metric .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
-.metric .v{font-size:21px;font-weight:700;margin-top:3px;line-height:1.25}
-.metric .s{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35}
+.metric .v{font-size:21px;font-weight:700;margin-top:3px;line-height:1.25;overflow-wrap:anywhere}
+.metric .s{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35;overflow-wrap:anywhere}
 .nowrap{white-space:nowrap}
 .total-strip .strip-val{display:block}
 .total-strip .v{display:block}
@@ -94,7 +96,7 @@ select,input[type=number],input[type=password],textarea{background:var(--panel2)
 .brief-out h4{margin:14px 0 6px}
 .brief-out h4:first-child{margin-top:0}
 .brief-out ul{margin:6px 0;padding-left:20px}
-.brief-out li{margin:4px 0}
+.brief-out li{margin:4px 0;overflow-wrap:anywhere}
 .brief-cols{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}
 .mood-pill{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:600;vertical-align:1px}
 .mood-off{background:rgba(248,113,113,.16);color:#f87171}
@@ -109,6 +111,13 @@ textarea{width:100%;font-family:inherit}
 .about ul{padding-left:20px;color:var(--muted)}
 .about strong{color:var(--text)}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:24px 16px 36px}
+
+/* ---------- Mid widths: keep controls roomy, no truncated selects ---------- */
+@media (max-width:900px){
+  .controls{grid-template-columns:1fr 1fr}
+  .controls .btn-primary{grid-column:1 / -1}
+  .controls label{white-space:nowrap}
+}
 
 /* ---------- Mobile ---------- */
 @media (max-width:640px){
