@@ -18,9 +18,8 @@
     </div>
   </div>
   <div class="topbar-actions">
-    <span id="dataMode" class="badge badge-snapshot" title="Data source status">SNAPSHOT DATA</span>
-    <button id="settingsBtn" class="btn btn-ghost" type="button">API Settings</button>
-    <button id="walletBtn" class="btn btn-primary" type="button">Connect Phantom</button>
+    <button id="settingsBtn" class="btn btn-ghost btn-icon" type="button" aria-label="API Settings" title="API Settings"><span class="gear" aria-hidden="true">⚙</span><span class="btn-label">API Settings</span></button>
+    <button id="walletBtn" class="btn btn-connect" type="button"><span class="lbl-full">Connect Phantom</span><span class="lbl-short">Connect</span></button>
   </div>
 </header>
 
@@ -45,16 +44,19 @@
 <main>
   <section class="hero">
     <h2>What if you had invested a little, every week?</h2>
-    <p>DCA Lens backtests dollar-cost averaging against a lump-sum purchase using real CoinGecko price history,
-       then turns today's market into a readable brief you can share. Built for students and first-time investors who
-       invest small amounts on a schedule.</p>
-    <div id="marketStrip" class="market-strip" aria-label="Top coins by market cap"></div>
+    <p>Backtest dollar-cost averaging vs a lump-sum buy on real CoinGecko history — then read today's market in one shareable brief.</p>
+    <div class="market-strip-wrap">
+      <div id="marketStrip" class="market-strip" aria-label="Top coins by market cap"></div>
+    </div>
   </section>
 
   <section class="card" id="backtestCard">
     <div class="card-head">
       <h3>1 · DCA Backtest</h3>
-      <span class="muted">Historical simulation · CoinGecko daily prices</span>
+      <span class="card-head-right">
+        <span class="muted">Historical simulation · CoinGecko daily prices</span>
+        <span id="dataMode" class="badge badge-snapshot" title="Data source status">Snapshot data</span>
+      </span>
     </div>
     <div class="controls">
       <label>Coin
@@ -81,12 +83,12 @@
       <button id="runBtn" class="btn btn-primary" type="button">Run backtest</button>
     </div>
     <div id="chartWrap" class="chart-wrap">
-      <svg id="chart" viewBox="0 0 900 360" role="img" aria-label="Portfolio value chart"></svg>
       <div class="legend">
         <span><i class="swatch swatch-dca"></i> DCA portfolio value</span>
         <span><i class="swatch swatch-lump"></i> Lump-sum value</span>
         <span><i class="swatch swatch-invested"></i> Cumulative invested</span>
       </div>
+      <svg id="chart" viewBox="0 0 900 300" role="img" aria-label="Portfolio value chart"></svg>
     </div>
     <div id="metrics" class="metrics"></div>
     <p class="disclaimer">Backtests use historical prices and ignore fees, spreads and taxes. Past performance does not guarantee future results. This tool is educational, not financial advice.</p>
@@ -103,7 +105,7 @@
       <button id="threadBtn" class="btn btn-ghost" type="button">Draft X thread</button>
     </div>
     <article id="briefOut" class="brief-out">
-      <p class="muted">Press “Generate today's brief” to synthesize movers, trend and risk notes from current CoinGecko data.</p>
+      <p class="muted">Loading today's brief from CoinGecko data…</p>
     </article>
     <div id="threadWrap" class="hidden">
       <h4>X thread draft</h4>
@@ -123,8 +125,9 @@
     </div>
     <div class="brief-actions">
       <button id="signPlanBtn" class="btn btn-primary" type="button" disabled>Sign my DCA plan</button>
+      <span id="signHint" class="sign-hint">Connect Phantom and run a backtest to enable signing.</span>
     </div>
-    <div id="commitOut" class="commit-out"></div>
+    <div id="commitOut" class="commit-out hidden"></div>
   </section>
 
   <section class="card about">
