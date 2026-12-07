@@ -166,8 +166,8 @@ if (typeof document !== "undefined") {
 
   function setModeBadge() {
     const el = $("dataMode");
-    const labels = { live: "LIVE DATA", cached: "CACHED DATA", snapshot: "SNAPSHOT DATA" };
-    el.textContent = labels[dataMode] || "SNAPSHOT DATA";
+    const labels = { live: "Live data", cached: "Cached data", snapshot: "Snapshot data" };
+    el.textContent = labels[dataMode] || "Snapshot data";
     el.className = "badge badge-" + dataMode;
     if (dataMode === "snapshot" && fallback) el.title = "CoinGecko snapshot from " + fallback.fetched_at;
   }
@@ -185,12 +185,15 @@ if (typeof document !== "undefined") {
     renderCoinOptions();
   }
 
+  const STABLECOIN_IDS = new Set(["tether", "usd-coin", "dai", "first-digital-usd", "ethena-usde", "true-usd", "paypal-usd", "usdd", "frax"]);
   function renderMarketStrip() {
     const wrap = $("marketStrip");
-    wrap.innerHTML = markets.slice(0, 8).map((c) => {
+    // Stablecoins carry no signal for a DCA tool — keep the strip to volatile assets.
+    const shown = markets.filter((c) => !STABLECOIN_IDS.has(c.id)).slice(0, 10);
+    wrap.innerHTML = shown.map((c) => {
       const ch = c.price_change_percentage_24h || 0;
       const cls = ch >= 0 ? "up" : "down";
-      return `<div class="coin-chip"><div class="sym">${c.symbol.toUpperCase()} <span class="${cls}">${fmtPct(ch / 100)}</span></div><div class="price">${fmtUsd(c.current_price, c.current_price < 1 ? 4 : 2)} · 24h</div></div>`;
+      return `<div class="coin-chip"><span class="sym">${c.symbol.toUpperCase()}</span><span class="price">${fmtUsd(c.current_price, c.current_price < 1 ? 4 : 2)}</span><span class="${cls}">${fmtPct(ch / 100)}</span></div>`;
     }).join("");
   }
 
@@ -222,41 +225,99 @@ if (typeof document !== "undefined") {
     return prices;
   }
 
+  // Round axis maximum up to a "nice" step (1/2/2.5/5 × 10^n) so ticks read $0/$400/$800…
+  function niceTicks(maxV) {
+    if (!(maxV > 0)) return { top: 1, ticks: [0, 1] };
+    const raw = maxV / 4;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const norm = raw / mag;
+    const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+    const top = Math.ceil(maxV / step) * step;
+    const ticks = [];
+    for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
+    return { top, ticks };
+  }
+  function fmtTick(v) {
+    return "$" + (v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(v % 1 ? 2 : 0));
+  }
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function monthTicks(minT, maxT) {
+    const totalMonths = (maxT - minT) / (30.44 * 86400000);
+    const stepMonths = totalMonths > 18 ? 6 : totalMonths > 9 ? 3 : totalMonths > 4 ? 2 : 1;
+    const ticks = [];
+    const d = new Date(minT);
+    d.setUTCDate(1); d.setUTCHours(0, 0, 0, 0);
+    if (d.getTime() < minT) d.setUTCMonth(d.getUTCMonth() + 1);
+    let first = true;
+    while (d.getTime() <= maxT) {
+      const m = d.getUTCMonth();
+      const label = MONTHS[m] + (first || m === 0 ? " ’" + String(d.getUTCFullYear()).slice(2) : "");
+      ticks.push([d.getTime(), label]);
+      first = false;
+      d.setUTCMonth(m + stepMonths);
+    }
+    return ticks;
+  }
+
   function drawChart(result) {
     const svg = $("chart");
-    const W = 900, H = 360, padL = 64, padR = 14, padT = 14, padB = 30;
+    const W = 900, H = 300, padL = 64, padR = 104, padT = 14, padB = 30;
     const all = [...result.dcaValue, ...result.lumpValue, ...result.investedSeries];
     const minT = result.startTs, maxT = result.endTs;
     let maxV = 0;
     for (const [, v] of all) maxV = Math.max(maxV, v);
-    maxV *= 1.08;
+    const { top, ticks } = niceTicks(maxV * 1.05);
+    maxV = top;
     const X = (t) => padL + ((t - minT) / (maxT - minT)) * (W - padL - padR);
     const Y = (v) => H - padB - (v / maxV) * (H - padT - padB);
     const path = (vals) => vals.map(([t, v], i) => (i === 0 ? "M" : "L") + X(t).toFixed(1) + "," + Y(v).toFixed(1)).join(" ");
     let grid = "";
-    for (let i = 0; i <= 4; i++) {
-      const v = (maxV / 4) * i, y = Y(v);
-      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#232d42" stroke-width="1"/><text x="${padL - 8}" y="${y + 4}" fill="#93a1b8" font-size="11" text-anchor="end">$${Math.round(v).toLocaleString()}</text>`;
+    for (const v of ticks) {
+      const y = Y(v);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#232d42" stroke-width="1"/><text x="${padL - 8}" y="${y + 4}" fill="#93a1b8" font-size="11" text-anchor="end">${fmtTick(v)}</text>`;
     }
-    const d0 = new Date(minT).toISOString().slice(0, 10), d1 = new Date(maxT).toISOString().slice(0, 10);
+    let xLabels = "";
+    for (const [t, label] of monthTicks(minT, maxT)) {
+      xLabels += `<text x="${X(t).toFixed(1)}" y="${H - 8}" fill="#93a1b8" font-size="11" text-anchor="middle">${label}</text>`;
+    }
+    // End-of-line value labels, nudged apart if the two finals are close.
+    let yD = Y(result.dcaFinal), yL = Y(result.lumpFinal);
+    if (Math.abs(yD - yL) < 18) {
+      const mid = (yD + yL) / 2;
+      if (yD <= yL) { yD = mid - 9; yL = mid + 9; } else { yD = mid + 9; yL = mid - 9; }
+    }
+    yD = Math.max(padT + 4, Math.min(H - padB, yD));
+    yL = Math.max(padT + 4, Math.min(H - padB, yL));
+    const endLabels =
+      `<circle cx="${X(maxT)}" cy="${Y(result.dcaFinal)}" r="3.5" fill="#22d3ee"/>` +
+      `<circle cx="${X(maxT)}" cy="${Y(result.lumpFinal)}" r="3.5" fill="#a78bfa"/>` +
+      `<text x="${X(maxT) + 8}" y="${yD + 4}" fill="#22d3ee" font-size="13" font-weight="700">${fmtUsd(result.dcaFinal, 0)} DCA</text>` +
+      `<text x="${X(maxT) + 8}" y="${yL + 4}" fill="#a78bfa" font-size="13" font-weight="700">${fmtUsd(result.lumpFinal, 0)} Lump</text>`;
     svg.innerHTML = grid +
       `<path d="${path(result.investedSeries)}" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="5 4"/>` +
       `<path d="${path(result.lumpValue)}" fill="none" stroke="#a78bfa" stroke-width="2.2"/>` +
       `<path d="${path(result.dcaValue)}" fill="none" stroke="#22d3ee" stroke-width="2.6"/>` +
-      `<text x="${padL}" y="${H - 8}" fill="#93a1b8" font-size="11">${d0}</text>` +
-      `<text x="${W - padR}" y="${H - 8}" fill="#93a1b8" font-size="11" text-anchor="end">${d1}</text>`;
+      endLabels + xLabels;
   }
 
   function renderMetrics(r, coinName) {
-    const winner = r.dcaFinal >= r.lumpFinal ? "DCA" : "Lump sum";
+    const dcaWins = r.dcaFinal >= r.lumpFinal;
+    const winner = dcaWins ? "DCA" : "Lump sum";
     const diff = Math.abs(r.dcaFinal - r.lumpFinal);
+    // When both strategies lost money, DCA's edge is downside protection — say so.
+    const winnerSub = dcaWins
+      ? (r.dcaRoi < 0
+        ? `DCA protected <span class="pos">${fmtUsd(diff)}</span> vs lump-sum`
+        : `ahead by <span class="pos">${fmtUsd(diff)}</span> vs lump-sum`)
+      : `ahead by <span class="pos">${fmtUsd(diff)}</span> vs DCA`;
+    const roiCls = (x) => (x < 0 ? "neg" : "pos");
     $("metrics").innerHTML = `
+      <div class="metric winner"><div class="k">Winner</div><div class="v">${winner}</div><div class="s">${winnerSub}</div></div>
+      <div class="metric"><div class="k">DCA value</div><div class="v">${fmtUsd(r.dcaFinal)}</div><div class="s">ROI <span class="${roiCls(r.dcaRoi)}">${fmtPct(r.dcaRoi)}</span> · avg cost ${fmtUsd(r.avgCost, r.avgCost < 1 ? 4 : 2)}</div></div>
+      <div class="metric"><div class="k">Lump-sum value</div><div class="v">${fmtUsd(r.lumpFinal)}</div><div class="s">ROI <span class="${roiCls(r.lumpRoi)}">${fmtPct(r.lumpRoi)}</span></div></div>
       <div class="metric"><div class="k">Total invested</div><div class="v">${fmtUsd(r.invested, 0)}</div><div class="s">${r.buys} buys of ${coinName}</div></div>
-      <div class="metric"><div class="k">DCA final value</div><div class="v">${fmtUsd(r.dcaFinal)}</div><div class="s">ROI ${fmtPct(r.dcaRoi)} · avg cost ${fmtUsd(r.avgCost, r.avgCost < 1 ? 4 : 2)}</div></div>
-      <div class="metric"><div class="k">Lump-sum final value</div><div class="v">${fmtUsd(r.lumpFinal)}</div><div class="s">ROI ${fmtPct(r.lumpRoi)}</div></div>
-      <div class="metric"><div class="k">Winner</div><div class="v">${winner}</div><div class="s">ahead by ${fmtUsd(diff)}</div></div>
-      <div class="metric"><div class="k">DCA max drawdown</div><div class="v">${fmtPct(-r.dcaMaxDrawdown)}</div><div class="s">lump sum ${fmtPct(-r.lumpMaxDrawdown)}</div></div>
-      <div class="metric"><div class="k">DCA annual return</div><div class="v">${fmtPct(r.dcaAnnual)}</div><div class="s">money-weighted</div></div>`;
+      <div class="metric"><div class="k">Max drawdown</div><div class="v neg">${fmtPct(-r.dcaMaxDrawdown)}</div><div class="s">DCA · lump sum <span class="neg">${fmtPct(-r.lumpMaxDrawdown)}</span></div></div>
+      <div class="metric"><div class="k">DCA annual return</div><div class="v ${r.dcaAnnual < 0 ? "neg" : ""}">${fmtPct(r.dcaAnnual)}</div><div class="s">money-weighted</div></div>`;
   }
 
   async function runUiBacktest() {
@@ -319,6 +380,7 @@ if (typeof document !== "undefined") {
     const label = dataMode === "snapshot" && fallback ? "snapshot " + fallback.fetched_at : "fetched " + new Date().toISOString();
     lastBrief = buildBrief(markets, trending, label);
     $("briefOut").innerHTML = lastBrief.html;
+    $("briefBtn").textContent = "Regenerate brief";
     setModeBadge();
   }
 
@@ -382,7 +444,9 @@ if (typeof document !== "undefined") {
     return (j.result && j.result.value ? j.result.value : 0) / 1e9;
   }
   function updateSignButton() {
-    $("signPlanBtn").disabled = !(walletPubkey && lastBacktest);
+    const ready = !!(walletPubkey && lastBacktest);
+    $("signPlanBtn").disabled = !ready;
+    $("signHint").classList.toggle("hidden", ready);
   }
   async function connectWallet() {
     const p = phantom();
@@ -397,7 +461,7 @@ if (typeof document !== "undefined") {
       const bal = await solBalance(walletPubkey);
       const sol = markets.find((c) => c.id === "solana");
       const price = sol ? sol.current_price : null;
-      $("walletOut").innerHTML = `<p><strong>Connected:</strong> ${walletPubkey}</p>
+      $("walletOut").innerHTML = `<p><strong>Connected:</strong> <span class="mono-break">${walletPubkey}</span></p>
         <p><strong>SOL balance:</strong> ${bal.toFixed(4)} SOL${price ? ` ≈ ${fmtUsd(bal * price)} at CoinGecko price ${fmtUsd(price)}` : ""}</p>
         <p class="muted">Read-only balance check over Solana mainnet RPC. Signing a plan below moves no funds.</p>`;
       updateSignButton();
@@ -422,10 +486,12 @@ if (typeof document !== "undefined") {
       const sig = Array.from(signed.signature).map((b) => b.toString(16).padStart(2, "0")).join("");
       const record = { wallet: walletPubkey, message: msg, signatureHex: sig, signedAt: new Date().toISOString() };
       try { localStorage.setItem("dcaLensCommitment", JSON.stringify(record)); } catch (e) { /* ignore */ }
+      $("commitOut").classList.remove("hidden");
       $("commitOut").innerHTML = `<p><strong>Plan signed ✓</strong> — verifiable against your public key (ed25519 message signature, no funds moved).</p>
         <p class="muted">${msg.replace(/\n/g, "<br>")}</p>
-        <p class="muted">Signature (hex): ${sig.slice(0, 64)}…</p>`;
+        <p class="muted">Signature (hex): <span class="mono-break">${sig.slice(0, 64)}…</span></p>`;
     } catch (e) {
+      $("commitOut").classList.remove("hidden");
       $("commitOut").innerHTML = `<p>Signing was cancelled. No record was created.</p>`;
     }
   }
@@ -461,5 +527,7 @@ if (typeof document !== "undefined") {
     $("signPlanBtn").addEventListener("click", signPlan);
     await loadMarkets();
     await runUiBacktest();
+    // Pre-render today's brief so the page opens complete, not with an empty placeholder.
+    generateBrief().catch(() => { /* brief stays on its loading note if data is unavailable */ });
   });
 }
