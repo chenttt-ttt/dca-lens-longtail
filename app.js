@@ -174,7 +174,7 @@ if (typeof document !== "undefined") {
 
   async function loadMarkets() {
     try {
-      markets = await cgFetch("/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=12&page=1&price_change_percentage=24h,7d,30d");
+      markets = await cgFetch("/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=30&page=1&price_change_percentage=24h,7d,30d");
     } catch (e) {
       const fb = await loadFallback();
       markets = fb.markets || [];
@@ -186,10 +186,25 @@ if (typeof document !== "undefined") {
   }
 
   const STABLECOIN_IDS = new Set(["tether", "usd-coin", "dai", "first-digital-usd", "ethena-usde", "true-usd", "paypal-usd", "usdd", "frax"]);
+  // Whitelist of mainstream DCA-able coins for the strip and coin picker.
+  const STRIP_WHITELIST = new Set(["BTC", "ETH", "SOL", "BNB", "XRP", "ADA", "AVAX", "LINK", "SUI"]);
+  function isCleanCoin(c) {
+    const sym = (c.symbol || "").toUpperCase();
+    if (!sym || sym.includes("_")) return false;
+    if (STABLECOIN_IDS.has(c.id)) return false;
+    const cats = (c.categories || []).join(" ").toLowerCase();
+    if (cats.includes("stablecoin") || cats.includes("rwa")) return false;
+    const p = c.current_price || 0;
+    if (p >= 0.95 && p <= 1.05) return false; // pegged / anchored tokens carry no DCA signal
+    return true;
+  }
   function renderMarketStrip() {
     const wrap = $("marketStrip");
-    // Stablecoins carry no signal for a DCA tool — keep the strip to volatile assets.
-    const shown = markets.filter((c) => !STABLECOIN_IDS.has(c.id)).slice(0, 10);
+    // Whitelist only: mainstream volatile coins, largest first.
+    const shown = markets
+      .filter((c) => STRIP_WHITELIST.has((c.symbol || "").toUpperCase()) && isCleanCoin(c))
+      .sort((a, b) => (b.market_cap || 0) - (a.market_cap || 0))
+      .slice(0, 9);
     wrap.innerHTML = shown.map((c) => {
       const ch = c.price_change_percentage_24h || 0;
       const cls = ch >= 0 ? "up" : "down";
@@ -200,13 +215,16 @@ if (typeof document !== "undefined") {
   function renderCoinOptions() {
     const sel = $("coinSelect");
     const preferred = ["bitcoin", "ethereum", "solana"];
-    const ids = markets.map((c) => c.id);
-    const ordered = [...preferred.filter((id) => ids.includes(id)), ...ids.filter((id) => !preferred.includes(id))];
+    const clean = markets.filter((c) => STRIP_WHITELIST.has((c.symbol || "").toUpperCase()) && isCleanCoin(c));
+    const pool = clean.length ? clean : markets.filter(isCleanCoin);
+    const ids = pool.map((c) => c.id);
+    const rest = pool.filter((c) => !preferred.includes(c.id)).sort((a, b) => (b.market_cap || 0) - (a.market_cap || 0)).map((c) => c.id);
+    const ordered = [...preferred.filter((id) => ids.includes(id)), ...rest];
     sel.innerHTML = ordered.map((id) => {
       const c = markets.find((m) => m.id === id);
       return `<option value="${id}">${c.name} (${c.symbol.toUpperCase()})</option>`;
     }).join("");
-    sel.value = "solana";
+    sel.value = ids.includes("solana") ? "solana" : ordered[0];
   }
 
   async function loadChart(coinId) {
@@ -240,10 +258,19 @@ if (typeof document !== "undefined") {
   function fmtTick(v) {
     return "$" + (v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(v % 1 ? 2 : 0));
   }
+  // Compact axis labels for narrow screens: $0 / $500 / $1k / $1.5k / $2k
+  function fmtTickShort(v) {
+    if (v >= 1000) {
+      const k = v / 1000;
+      return "$" + (Number.isInteger(k) ? k : k.toFixed(1).replace(/\.0$/, "")) + "k";
+    }
+    return "$" + Math.round(v);
+  }
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  function monthTicks(minT, maxT) {
+  function monthTicks(minT, maxT, minStep) {
     const totalMonths = (maxT - minT) / (30.44 * 86400000);
-    const stepMonths = totalMonths > 18 ? 6 : totalMonths > 9 ? 3 : totalMonths > 4 ? 2 : 1;
+    let stepMonths = totalMonths > 18 ? 6 : totalMonths > 9 ? 3 : totalMonths > 4 ? 2 : 1;
+    if (minStep) stepMonths = Math.max(stepMonths, minStep);
     const ticks = [];
     const d = new Date(minT);
     d.setUTCDate(1); d.setUTCHours(0, 0, 0, 0);
@@ -261,7 +288,15 @@ if (typeof document !== "undefined") {
 
   function drawChart(result) {
     const svg = $("chart");
-    const W = 900, H = 300, padL = 64, padR = 104, padT = 14, padB = 30;
+    // Redraw at the container's real pixel width on narrow screens so axis
+    // text stays >= 11px instead of shrinking with a scaled desktop viewBox.
+    const wrapW = Math.max(280, ($("chartWrap").clientWidth || 900) - 24);
+    const mobile = wrapW < 560;
+    const W = mobile ? Math.round(wrapW) : 900;
+    const H = mobile ? 210 : 300;
+    const padL = mobile ? 38 : 64, padR = mobile ? 46 : 104, padT = 12, padB = mobile ? 24 : 30;
+    const axisFs = 11, endFs = mobile ? 11 : 13;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const all = [...result.dcaValue, ...result.lumpValue, ...result.investedSeries];
     const minT = result.startTs, maxT = result.endTs;
     let maxV = 0;
@@ -274,11 +309,11 @@ if (typeof document !== "undefined") {
     let grid = "";
     for (const v of ticks) {
       const y = Y(v);
-      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#232d42" stroke-width="1"/><text x="${padL - 8}" y="${y + 4}" fill="#93a1b8" font-size="11" text-anchor="end">${fmtTick(v)}</text>`;
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#232d42" stroke-width="1"/><text x="${padL - 6}" y="${y + 4}" fill="#93a1b8" font-size="${axisFs}" text-anchor="end">${mobile ? fmtTickShort(v) : fmtTick(v)}</text>`;
     }
     let xLabels = "";
-    for (const [t, label] of monthTicks(minT, maxT)) {
-      xLabels += `<text x="${X(t).toFixed(1)}" y="${H - 8}" fill="#93a1b8" font-size="11" text-anchor="middle">${label}</text>`;
+    for (const [t, label] of monthTicks(minT, maxT, mobile ? 3 : 0)) {
+      xLabels += `<text x="${X(t).toFixed(1)}" y="${H - 7}" fill="#93a1b8" font-size="${axisFs}" text-anchor="middle">${label}</text>`;
     }
     // End-of-line value labels, nudged apart if the two finals are close.
     let yD = Y(result.dcaFinal), yL = Y(result.lumpFinal);
@@ -291,8 +326,8 @@ if (typeof document !== "undefined") {
     const endLabels =
       `<circle cx="${X(maxT)}" cy="${Y(result.dcaFinal)}" r="3.5" fill="#22d3ee"/>` +
       `<circle cx="${X(maxT)}" cy="${Y(result.lumpFinal)}" r="3.5" fill="#a78bfa"/>` +
-      `<text x="${X(maxT) + 8}" y="${yD + 4}" fill="#22d3ee" font-size="13" font-weight="700">${fmtUsd(result.dcaFinal, 0)} DCA</text>` +
-      `<text x="${X(maxT) + 8}" y="${yL + 4}" fill="#a78bfa" font-size="13" font-weight="700">${fmtUsd(result.lumpFinal, 0)} Lump</text>`;
+      `<text x="${X(maxT) + 6}" y="${yD + 4}" fill="#22d3ee" font-size="${endFs}" font-weight="700">${fmtUsd(result.dcaFinal, 0)}${mobile ? "" : " DCA"}</text>` +
+      `<text x="${X(maxT) + 6}" y="${yL + 4}" fill="#a78bfa" font-size="${endFs}" font-weight="700">${fmtUsd(result.lumpFinal, 0)}${mobile ? "" : " Lump"}</text>`;
     svg.innerHTML = grid +
       `<path d="${path(result.investedSeries)}" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="5 4"/>` +
       `<path d="${path(result.lumpValue)}" fill="none" stroke="#a78bfa" stroke-width="2.2"/>` +
@@ -313,10 +348,10 @@ if (typeof document !== "undefined") {
     const roiCls = (x) => (x < 0 ? "neg" : "pos");
     $("metrics").innerHTML = `
       <div class="metric winner"><div class="k">Winner</div><div class="v">${winner}</div><div class="s">${winnerSub}</div></div>
-      <div class="metric"><div class="k">DCA value</div><div class="v">${fmtUsd(r.dcaFinal)}</div><div class="s">ROI <span class="${roiCls(r.dcaRoi)}">${fmtPct(r.dcaRoi)}</span> · avg cost ${fmtUsd(r.avgCost, r.avgCost < 1 ? 4 : 2)}</div></div>
+      <div class="metric"><div class="k">DCA value</div><div class="v">${fmtUsd(r.dcaFinal)}</div><div class="s"><span class="nowrap">ROI <span class="${roiCls(r.dcaRoi)}">${fmtPct(r.dcaRoi)}</span></span> · <span class="nowrap">Avg ${fmtUsd(r.avgCost, r.avgCost < 1 ? 4 : 2)}</span></div></div>
       <div class="metric"><div class="k">Lump-sum value</div><div class="v">${fmtUsd(r.lumpFinal)}</div><div class="s">ROI <span class="${roiCls(r.lumpRoi)}">${fmtPct(r.lumpRoi)}</span></div></div>
-      <div class="metric"><div class="k">Total invested</div><div class="v">${fmtUsd(r.invested, 0)}</div><div class="s">${r.buys} buys of ${coinName}</div></div>
-      <div class="metric"><div class="k">Max drawdown</div><div class="v neg">${fmtPct(-r.dcaMaxDrawdown)}</div><div class="s">DCA · lump sum <span class="neg">${fmtPct(-r.lumpMaxDrawdown)}</span></div></div>
+      <div class="metric total-strip"><div class="k">Total invested</div><div class="strip-val"><span class="v">${fmtUsd(r.invested, 0)}</span><span class="s">${r.buys} buys of ${coinName}</span></div></div>
+      <div class="metric"><div class="k">Max drawdown</div><div class="v neg">${fmtPct(-r.dcaMaxDrawdown)}</div><div class="s">vs lump-sum <span class="neg">${fmtPct(-r.lumpMaxDrawdown)}</span></div></div>
       <div class="metric"><div class="k">DCA annual return</div><div class="v ${r.dcaAnnual < 0 ? "neg" : ""}">${fmtPct(r.dcaAnnual)}</div><div class="s">money-weighted</div></div>`;
   }
 
@@ -341,6 +376,17 @@ if (typeof document !== "undefined") {
   }
 
   /* -------- AI market brief (rules-based synthesis over CoinGecko data) -------- */
+  const compactFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+  function fmtCompactUsd(n) { return "$" + compactFmt.format(Number(n) || 0); }
+  function fmtTimestamp(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    return d.toLocaleString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) + " UTC";
+  }
+  function pctSpan(x) {
+    const cls = x >= 0 ? "up" : "down";
+    return `<span class="${cls}">${fmtPct(x)}</span>`;
+  }
   function buildBrief(marketsData, trending, fetchedLabel) {
     const sorted24 = [...marketsData].sort((a, b) => (b.price_change_percentage_24h || 0) - (a.price_change_percentage_24h || 0));
     const gainers = sorted24.slice(0, 3), losers = sorted24.slice(-3).reverse();
@@ -351,17 +397,20 @@ if (typeof document !== "undefined") {
     const mood = avg7 > 3 ? "risk-on" : avg7 < -3 ? "risk-off" : "mixed / sideways";
     const trendNames = trending && trending.coins ? trending.coins.slice(0, 5).map((t) => t.item.name) : [];
     const deepAth = [...marketsData].sort((a, b) => (a.ath_change_percentage || 0) - (b.ath_change_percentage || 0)).slice(0, 3);
-    const li = (c) => `<li><strong>${c.name} (${c.symbol.toUpperCase()})</strong> ${fmtUsd(c.current_price, c.current_price < 1 ? 4 : 2)} · 24h ${fmtPct((c.price_change_percentage_24h || 0) / 100)} · 7d ${fmtPct((c.price_change_percentage_7d_in_currency || 0) / 100)} · vol ${fmtUsd(c.total_volume || 0, 0)}</li>`;
+    const li = (c) => `<li><strong>${c.name} (${c.symbol.toUpperCase()})</strong> ${fmtUsd(c.current_price, c.current_price < 1 ? 4 : 2)} · 24h ${pctSpan((c.price_change_percentage_24h || 0) / 100)} · 7d ${pctSpan((c.price_change_percentage_7d_in_currency || 0) / 100)} · vol ${fmtCompactUsd(c.total_volume || 0)}</li>`;
+    const moodCls = mood === "risk-off" ? "mood-off" : mood === "risk-on" ? "mood-on" : "mood-neutral";
     const html = `
-      <h4>Market mood: ${mood}</h4>
-      <p>Average 7-day move across the top ${marketsData.length} coins by market cap is ${fmtPct(avg7 / 100)}.
+      <h4>Market mood: <span class="mood-pill ${moodCls}">${mood}</span></h4>
+      <p>Average 7-day move across the top ${marketsData.length} coins by market cap is ${pctSpan(avg7 / 100)}.
       ${btcShare !== null ? `Bitcoin holds ${btcShare.toFixed(1)}% of this tracked market-cap basket.` : ""}</p>
-      <h4>Top gainers (24h)</h4><ul>${gainers.map(li).join("")}</ul>
-      <h4>Top losers (24h)</h4><ul>${losers.map(li).join("")}</ul>
+      <div class="brief-cols">
+        <div><h4>Top gainers (24h)</h4><ul>${gainers.map(li).join("")}</ul></div>
+        <div><h4>Top losers (24h)</h4><ul>${losers.map(li).join("")}</ul></div>
+      </div>
       ${trendNames.length ? `<h4>Trending searches on CoinGecko</h4><p>${trendNames.join(" · ")}</p>` : ""}
       <h4>Risk notes</h4>
       <ul>
-        <li>Furthest below all-time highs in this basket: ${deepAth.map((c) => `${c.symbol.toUpperCase()} ${fmtPct((c.ath_change_percentage || 0) / 100, 0)}`).join(", ")} — deep drawdowns cut both ways; size positions accordingly.</li>
+        <li>Furthest below all-time highs in this basket: ${deepAth.map((c) => `${c.symbol.toUpperCase()} ${pctSpan((c.ath_change_percentage || 0) / 100)}`).join(", ")} — deep drawdowns cut both ways; size positions accordingly.</li>
         <li>Short-term moves of ±5% or more in a day are common in crypto. A scheduled DCA plan spreads entry timing instead of betting on a single day.</li>
         <li>Run the backtest above on your coin and period before changing any plan; history is a guide, not a promise.</li>
       </ul>
@@ -377,8 +426,12 @@ if (typeof document !== "undefined") {
     try { trending = await cgFetch("/search/trending"); }
     catch (e) { const fb = await loadFallback(); trending = fb.trending; dataMode = "snapshot"; }
     await loadMarkets();
-    const label = dataMode === "snapshot" && fallback ? "snapshot " + fallback.fetched_at : "fetched " + new Date().toISOString();
-    lastBrief = buildBrief(markets, trending, label);
+    const label = dataMode === "snapshot" && fallback
+      ? "Snapshot: " + fmtTimestamp(fallback.fetched_at)
+      : "Fetched: " + fmtTimestamp(new Date().toISOString());
+    // Brief basket: top volatile coins only — no stablecoins or anchored tokens.
+    const basket = markets.filter(isCleanCoin).slice(0, 12);
+    lastBrief = buildBrief(basket.length ? basket : markets, trending, label);
     $("briefOut").innerHTML = lastBrief.html;
     $("briefBtn").textContent = "Regenerate brief";
     setModeBadge();
@@ -446,7 +499,15 @@ if (typeof document !== "undefined") {
   function updateSignButton() {
     const ready = !!(walletPubkey && lastBacktest);
     $("signPlanBtn").disabled = !ready;
-    $("signHint").classList.toggle("hidden", ready);
+    const hint = $("signHint");
+    hint.classList.toggle("hidden", ready);
+    if (!ready) {
+      hint.textContent = lastBacktest && !walletPubkey
+        ? "Connect Phantom to sign this plan."
+        : walletPubkey && !lastBacktest
+          ? "Run a backtest to enable signing."
+          : "Connect Phantom and run a backtest to enable signing.";
+    }
   }
   async function connectWallet() {
     const p = phantom();
@@ -525,6 +586,12 @@ if (typeof document !== "undefined") {
       catch (e) { $("copyStatus").textContent = "Select the text and copy manually."; }
     });
     $("signPlanBtn").addEventListener("click", signPlan);
+    // Redraw the chart at the new pixel width when the viewport changes size.
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { if (lastBacktest) drawChart(lastBacktest); }, 200);
+    });
     await loadMarkets();
     await runUiBacktest();
     // Pre-render today's brief so the page opens complete, not with an empty placeholder.
