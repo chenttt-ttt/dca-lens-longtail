@@ -110,6 +110,10 @@ if (typeof module !== "undefined" && module.exports) {
 /* ---------------- Browser app ---------------- */
 if (typeof document !== "undefined") {
   const $ = (id) => document.getElementById(id);
+  // Escape untrusted strings (CoinGecko names/symbols/trending terms) before DOM insertion.
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
   const CACHE_TTL = 10 * 60 * 1000;
   let dataMode = "snapshot"; // live | cached | snapshot
   let markets = [];
@@ -176,8 +180,12 @@ if (typeof document !== "undefined") {
     try {
       markets = await cgFetch("/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=30&page=1&price_change_percentage=24h,7d,30d");
     } catch (e) {
-      const fb = await loadFallback();
-      markets = fb.markets || [];
+      try {
+        const fb = await loadFallback();
+        markets = fb.markets || [];
+      } catch (e2) {
+        markets = []; // live API and snapshot both unreachable — render empty states
+      }
       dataMode = "snapshot";
     }
     setModeBadge();
@@ -200,6 +208,7 @@ if (typeof document !== "undefined") {
   }
   function renderMarketStrip() {
     const wrap = $("marketStrip");
+    if (!markets.length) { wrap.innerHTML = `<span class="muted">Market data unavailable</span>`; return; }
     // Whitelist only: mainstream volatile coins, largest first.
     const shown = markets
       .filter((c) => STRIP_WHITELIST.has((c.symbol || "").toUpperCase()) && isCleanCoin(c))
@@ -208,12 +217,14 @@ if (typeof document !== "undefined") {
     wrap.innerHTML = shown.map((c) => {
       const ch = c.price_change_percentage_24h || 0;
       const cls = ch >= 0 ? "up" : "down";
-      return `<div class="coin-chip"><span class="sym">${c.symbol.toUpperCase()}</span><span class="price">${fmtUsd(c.current_price, c.current_price < 1 ? 4 : 2)}</span><span class="${cls}">${fmtPct(ch / 100)}</span></div>`;
+      return `<div class="coin-chip"><span class="sym">${esc((c.symbol || "").toUpperCase())}</span><span class="price">${fmtUsd(c.current_price, c.current_price < 1 ? 4 : 2)}</span><span class="${cls}">${fmtPct(ch / 100)}</span></div>`;
     }).join("");
   }
 
   function renderCoinOptions() {
     const sel = $("coinSelect");
+    if (!markets.length) { sel.innerHTML = `<option value="">Data unavailable</option>`; sel.disabled = true; return; }
+    sel.disabled = false;
     const preferred = ["bitcoin", "ethereum", "solana"];
     const clean = markets.filter((c) => STRIP_WHITELIST.has((c.symbol || "").toUpperCase()) && isCleanCoin(c));
     const pool = clean.length ? clean : markets.filter(isCleanCoin);
@@ -222,7 +233,7 @@ if (typeof document !== "undefined") {
     const ordered = [...preferred.filter((id) => ids.includes(id)), ...rest];
     sel.innerHTML = ordered.map((id) => {
       const c = markets.find((m) => m.id === id);
-      return `<option value="${id}">${c.name} (${c.symbol.toUpperCase()})</option>`;
+      return `<option value="${esc(id)}">${esc(c.name)} (${esc((c.symbol || "").toUpperCase())})</option>`;
     }).join("");
     sel.value = ids.includes("solana") ? "solana" : ordered[0];
   }
@@ -231,7 +242,7 @@ if (typeof document !== "undefined") {
     if (chartsCache[coinId]) return chartsCache[coinId];
     let prices = null;
     try {
-      const data = await cgFetch(`/coins/${coinId}/market_chart?vs_currency=usd&days=365`);
+      const data = await cgFetch(`/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=365`);
       prices = data.prices;
     } catch (e) {
       const fb = await loadFallback();
@@ -292,7 +303,9 @@ if (typeof document !== "undefined") {
     // text stays >= 11px instead of shrinking with a scaled desktop viewBox.
     const wrapW = Math.max(280, ($("chartWrap").clientWidth || 900) - 24);
     const mobile = wrapW < 560;
-    const W = mobile ? Math.round(wrapW) : 900;
+    // Always redraw at the container's real pixel width (capped at 900) so
+    // axis text never shrinks below 11px at mid widths either.
+    const W = Math.min(900, Math.round(wrapW));
     const H = mobile ? 210 : 300;
     const padL = mobile ? 38 : 64, padR = mobile ? 46 : 104, padT = 12, padB = mobile ? 24 : 30;
     const axisFs = 11, endFs = mobile ? 11 : 13;
@@ -350,29 +363,49 @@ if (typeof document !== "undefined") {
       <div class="metric winner"><div class="k">Winner</div><div class="v">${winner}</div><div class="s">${winnerSub}</div></div>
       <div class="metric"><div class="k">DCA value</div><div class="v">${fmtUsd(r.dcaFinal)}</div><div class="s"><span class="nowrap">ROI <span class="${roiCls(r.dcaRoi)}">${fmtPct(r.dcaRoi)}</span></span> · <span class="nowrap">Avg ${fmtUsd(r.avgCost, r.avgCost < 1 ? 4 : 2)}</span></div></div>
       <div class="metric"><div class="k">Lump-sum value</div><div class="v">${fmtUsd(r.lumpFinal)}</div><div class="s">ROI <span class="${roiCls(r.lumpRoi)}">${fmtPct(r.lumpRoi)}</span></div></div>
-      <div class="metric total-strip"><div class="k">Total invested</div><div class="strip-val"><span class="v">${fmtUsd(r.invested, 0)}</span><span class="s">${r.buys} buys of ${coinName}</span></div></div>
+      <div class="metric total-strip"><div class="k">Total invested</div><div class="strip-val"><span class="v">${fmtUsd(r.invested, 0)}</span><span class="s">${r.buys} buys of ${esc(coinName)}</span></div></div>
       <div class="metric"><div class="k">Max drawdown</div><div class="v neg">${fmtPct(-r.dcaMaxDrawdown)}</div><div class="s">vs lump-sum <span class="neg">${fmtPct(-r.lumpMaxDrawdown)}</span></div></div>
       <div class="metric"><div class="k">DCA annual return</div><div class="v ${r.dcaAnnual < 0 ? "neg" : ""}">${fmtPct(r.dcaAnnual)}</div><div class="s">money-weighted</div></div>`;
   }
 
-  async function runUiBacktest() {
-    const coinId = $("coinSelect").value;
-    const coin = markets.find((c) => c.id === coinId);
-    const prices = await loadChart(coinId);
-    if (!prices) {
-      $("metrics").innerHTML = `<p class="muted">Price history for ${coinId} is unavailable right now (rate limit and no snapshot for this coin). Try BTC, ETH or SOL, or add your own API key in API Settings.</p>`;
-      return;
-    }
-    const r = runBacktest(prices, {
-      amount: $("amountInput").value,
-      freqDays: $("freqSelect").value,
-      periodDays: $("periodSelect").value,
-    });
-    if (!r) return;
-    lastBacktest = { ...r, coinId, coinName: coin ? coin.name : coinId, symbol: coin ? coin.symbol.toUpperCase() : coinId };
-    drawChart(r);
-    renderMetrics(r, lastBacktest.symbol);
+  function showBacktestError(msg) {
+    $("chart").innerHTML = "";
+    $("chart").setAttribute("viewBox", "0 0 900 40"); // collapse the empty chart area
+    $("metrics").innerHTML = `<p class="muted">${msg}</p>`;
+    lastBacktest = null;
     updateSignButton();
+  }
+  async function runUiBacktest() {
+    const btn = $("runBtn");
+    if (btn.disabled) return;
+    const coinId = $("coinSelect").value;
+    if (!coinId) { showBacktestError("Market data is unavailable right now. Check your connection and reload."); return; }
+    const amount = Number($("amountInput").value);
+    if (!(amount > 0)) { showBacktestError("Enter an amount per buy greater than $0, then run the backtest."); return; }
+    btn.disabled = true;
+    const btnLabel = btn.textContent;
+    btn.textContent = "Running…";
+    try {
+      const coin = markets.find((c) => c.id === coinId);
+      const prices = await loadChart(coinId);
+      if (!prices) {
+        showBacktestError(`Price history for ${esc(coin ? coin.name : coinId)} is unavailable right now (rate limit and no snapshot for this coin). Try BTC, ETH or SOL, or add your own API key in API Settings.`);
+        return;
+      }
+      const r = runBacktest(prices, {
+        amount,
+        freqDays: $("freqSelect").value,
+        periodDays: $("periodSelect").value,
+      });
+      if (!r) { showBacktestError("Not enough price history to run this backtest. Try a longer period or another coin."); return; }
+      lastBacktest = { ...r, coinId, coinName: coin ? coin.name : coinId, symbol: coin ? (coin.symbol || "").toUpperCase() : coinId };
+      drawChart(r);
+      renderMetrics(r, lastBacktest.symbol);
+      updateSignButton();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = btnLabel;
+    }
   }
 
   /* -------- AI market brief (rules-based synthesis over CoinGecko data) -------- */
@@ -397,7 +430,7 @@ if (typeof document !== "undefined") {
     const mood = avg7 > 3 ? "risk-on" : avg7 < -3 ? "risk-off" : "mixed / sideways";
     const trendNames = trending && trending.coins ? trending.coins.slice(0, 5).map((t) => t.item.name) : [];
     const deepAth = [...marketsData].sort((a, b) => (a.ath_change_percentage || 0) - (b.ath_change_percentage || 0)).slice(0, 3);
-    const li = (c) => `<li><strong>${c.name} (${c.symbol.toUpperCase()})</strong> ${fmtUsd(c.current_price, c.current_price < 1 ? 4 : 2)} · 24h ${pctSpan((c.price_change_percentage_24h || 0) / 100)} · 7d ${pctSpan((c.price_change_percentage_7d_in_currency || 0) / 100)} · vol ${fmtCompactUsd(c.total_volume || 0)}</li>`;
+    const li = (c) => `<li><strong>${esc(c.name)} (${esc((c.symbol || "").toUpperCase())})</strong> ${fmtUsd(c.current_price, c.current_price < 1 ? 4 : 2)} · 24h ${pctSpan((c.price_change_percentage_24h || 0) / 100)} · 7d ${pctSpan((c.price_change_percentage_7d_in_currency || 0) / 100)} · vol ${fmtCompactUsd(c.total_volume || 0)}</li>`;
     const moodCls = mood === "risk-off" ? "mood-off" : mood === "risk-on" ? "mood-on" : "mood-neutral";
     const html = `
       <h4>Market mood: <span class="mood-pill ${moodCls}">${mood}</span></h4>
@@ -407,10 +440,10 @@ if (typeof document !== "undefined") {
         <div><h4>Top gainers (24h)</h4><ul>${gainers.map(li).join("")}</ul></div>
         <div><h4>Top losers (24h)</h4><ul>${losers.map(li).join("")}</ul></div>
       </div>
-      ${trendNames.length ? `<h4>Trending searches on CoinGecko</h4><p>${trendNames.join(" · ")}</p>` : ""}
+      ${trendNames.length ? `<h4>Trending searches on CoinGecko</h4><p>${trendNames.map(esc).join(" · ")}</p>` : ""}
       <h4>Risk notes</h4>
       <ul>
-        <li>Furthest below all-time highs in this basket: ${deepAth.map((c) => `${c.symbol.toUpperCase()} ${pctSpan((c.ath_change_percentage || 0) / 100)}`).join(", ")} — deep drawdowns cut both ways; size positions accordingly.</li>
+        <li>Furthest below all-time highs in this basket: ${deepAth.map((c) => `${esc((c.symbol || "").toUpperCase())} ${pctSpan((c.ath_change_percentage || 0) / 100)}`).join(", ")} — deep drawdowns cut both ways; size positions accordingly.</li>
         <li>Short-term moves of ±5% or more in a day are common in crypto. A scheduled DCA plan spreads entry timing instead of betting on a single day.</li>
         <li>Run the backtest above on your coin and period before changing any plan; history is a guide, not a promise.</li>
       </ul>
@@ -422,25 +455,39 @@ if (typeof document !== "undefined") {
   }
 
   async function generateBrief() {
-    let trending = null;
-    try { trending = await cgFetch("/search/trending"); }
-    catch (e) { const fb = await loadFallback(); trending = fb.trending; dataMode = "snapshot"; }
-    await loadMarkets();
-    const label = dataMode === "snapshot" && fallback
-      ? "Snapshot: " + fmtTimestamp(fallback.fetched_at)
-      : "Fetched: " + fmtTimestamp(new Date().toISOString());
-    // Brief basket: top volatile coins only — no stablecoins or anchored tokens.
-    const basket = markets.filter(isCleanCoin).slice(0, 12);
-    lastBrief = buildBrief(basket.length ? basket : markets, trending, label);
-    $("briefOut").innerHTML = lastBrief.html;
-    $("briefBtn").textContent = "Regenerate brief";
-    setModeBadge();
+    const btn = $("briefBtn");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      let trending = null;
+      try { trending = await cgFetch("/search/trending"); }
+      catch (e) { try { const fb = await loadFallback(); trending = fb.trending; dataMode = "snapshot"; } catch (e2) { /* trending stays null */ } }
+      await loadMarkets();
+      // Brief basket: top volatile coins only — no stablecoins or anchored tokens.
+      const basket = markets.filter(isCleanCoin).slice(0, 12);
+      const pool = basket.length ? basket : markets;
+      if (!pool.length) {
+        lastBrief = null;
+        $("briefOut").innerHTML = `<p class="muted">Market data is unavailable right now (live API and snapshot both unreachable). Check your connection and try Regenerate.</p>`;
+        return;
+      }
+      const label = dataMode === "snapshot" && fallback
+        ? "Snapshot: " + fmtTimestamp(fallback.fetched_at)
+        : "Fetched: " + fmtTimestamp(new Date().toISOString());
+      lastBrief = buildBrief(pool, trending, label);
+      $("briefOut").innerHTML = lastBrief.html;
+      btn.textContent = "Regenerate brief";
+      setModeBadge();
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function buildThread() {
     if (!lastBrief) return "";
     const t = lastBrief.text;
     const g = t.gainers[0], l = t.losers[0];
+    if (!g || !l) return "";
     const lines = [
       `1/ Today's crypto market brief from DCA Lens 📊 Mood: ${t.mood} (avg 7d ${fmtPct(t.avg7 / 100)} across top coins). Data: CoinGecko.`,
       `2/ Biggest 24h gainer: ${g.name} (${g.symbol.toUpperCase()}) ${fmtPct((g.price_change_percentage_24h || 0) / 100)} at ${fmtUsd(g.current_price, g.current_price < 1 ? 4 : 2)}. Biggest loser: ${l.name} ${fmtPct((l.price_change_percentage_24h || 0) / 100)}.`,
@@ -462,12 +509,12 @@ if (typeof document !== "undefined") {
     x.fillStyle = "#e8edf6"; x.font = "30px sans-serif";
     let y = 175;
     const line = (s, bold) => { x.font = (bold ? "bold " : "") + "30px sans-serif"; x.fillText(s, 60, y); y += 52; };
-    if (lastBrief) {
+    if (lastBrief && lastBrief.text.gainers[0] && lastBrief.text.losers[0]) {
       const t = lastBrief.text;
       line("Market mood: " + t.mood, true);
       line("Avg 7d move (top coins): " + fmtPct(t.avg7 / 100));
-      line("Top gainer 24h: " + t.gainers[0].symbol.toUpperCase() + " " + fmtPct((t.gainers[0].price_change_percentage_24h || 0) / 100));
-      line("Top loser 24h: " + t.losers[0].symbol.toUpperCase() + " " + fmtPct((t.losers[0].price_change_percentage_24h || 0) / 100));
+      line("Top gainer 24h: " + (t.gainers[0].symbol || "").toUpperCase() + " " + fmtPct((t.gainers[0].price_change_percentage_24h || 0) / 100));
+      line("Top loser 24h: " + (t.losers[0].symbol || "").toUpperCase() + " " + fmtPct((t.losers[0].price_change_percentage_24h || 0) / 100));
     }
     if (lastBacktest) {
       y += 14;
@@ -493,8 +540,10 @@ if (typeof document !== "undefined") {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getBalance", params: [pubkey] }),
     });
+    if (!res.ok) throw new Error("Solana RPC " + res.status);
     const j = await res.json();
-    return (j.result && j.result.value ? j.result.value : 0) / 1e9;
+    if (j.error || !j.result || typeof j.result.value !== "number") throw new Error("Solana RPC error");
+    return j.result.value / 1e9;
   }
   function updateSignButton() {
     const ready = !!(walletPubkey && lastBacktest);
@@ -519,11 +568,17 @@ if (typeof document !== "undefined") {
       const resp = await p.connect();
       walletPubkey = resp.publicKey.toString();
       $("walletBtn").textContent = walletPubkey.slice(0, 4) + "…" + walletPubkey.slice(-4);
-      const bal = await solBalance(walletPubkey);
-      const sol = markets.find((c) => c.id === "solana");
-      const price = sol ? sol.current_price : null;
-      $("walletOut").innerHTML = `<p><strong>Connected:</strong> <span class="mono-break">${walletPubkey}</span></p>
-        <p><strong>SOL balance:</strong> ${bal.toFixed(4)} SOL${price ? ` ≈ ${fmtUsd(bal * price)} at CoinGecko price ${fmtUsd(price)}` : ""}</p>
+      let balHtml;
+      try {
+        const bal = await solBalance(walletPubkey);
+        const sol = markets.find((c) => c.id === "solana");
+        const price = sol ? sol.current_price : null;
+        balHtml = `<p><strong>SOL balance:</strong> ${bal.toFixed(4)} SOL${price ? ` ≈ ${fmtUsd(bal * price)} at CoinGecko price ${fmtUsd(price)}` : ""}</p>`;
+      } catch (e2) {
+        balHtml = `<p>Balance check unavailable right now (Solana RPC unreachable). Your wallet is connected; signing below still works.</p>`;
+      }
+      $("walletOut").innerHTML = `<p><strong>Connected:</strong> <span class="mono-break">${esc(walletPubkey)}</span></p>
+        ${balHtml}
         <p class="muted">Read-only balance check over Solana mainnet RPC. Signing a plan below moves no funds.</p>`;
       updateSignButton();
     } catch (e) {
@@ -549,7 +604,7 @@ if (typeof document !== "undefined") {
       try { localStorage.setItem("dcaLensCommitment", JSON.stringify(record)); } catch (e) { /* ignore */ }
       $("commitOut").classList.remove("hidden");
       $("commitOut").innerHTML = `<p><strong>Plan signed ✓</strong> — verifiable against your public key (ed25519 message signature, no funds moved).</p>
-        <p class="muted">${msg.replace(/\n/g, "<br>")}</p>
+        <p class="muted">${esc(msg).replace(/\n/g, "<br>")}</p>
         <p class="muted">Signature (hex): <span class="mono-break">${sig.slice(0, 64)}…</span></p>`;
     } catch (e) {
       $("commitOut").classList.remove("hidden");
@@ -562,8 +617,14 @@ if (typeof document !== "undefined") {
     $("settingsBtn").addEventListener("click", () => $("settingsPanel").classList.toggle("hidden"));
     $("saveKeyBtn").addEventListener("click", () => {
       const key = $("apiKeyInput").value.trim();
-      if (key) localStorage.setItem("dcaLensApiKey", JSON.stringify({ key, type: $("apiKeyType").value }));
-      $("keyStatus").textContent = key ? "Saved in this browser." : "No key entered.";
+      if (!key) { $("keyStatus").textContent = "No key entered."; return; }
+      try {
+        localStorage.setItem("dcaLensApiKey", JSON.stringify({ key, type: $("apiKeyType").value }));
+      } catch (e) {
+        $("keyStatus").textContent = "Could not save (browser storage unavailable).";
+        return;
+      }
+      $("keyStatus").textContent = "Saved in this browser.";
       chartsCache = {};
       loadMarkets().then(runUiBacktest);
     });
@@ -592,9 +653,15 @@ if (typeof document !== "undefined") {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => { if (lastBacktest) drawChart(lastBacktest); }, 200);
     });
-    await loadMarkets();
-    await runUiBacktest();
+    try {
+      await loadMarkets();
+      await runUiBacktest();
+    } catch (e) {
+      showBacktestError("Market data is unavailable right now. Check your connection and reload.");
+    }
     // Pre-render today's brief so the page opens complete, not with an empty placeholder.
-    generateBrief().catch(() => { /* brief stays on its loading note if data is unavailable */ });
+    generateBrief().catch(() => {
+      $("briefOut").innerHTML = `<p class="muted">Market data is unavailable right now. Check your connection and try Regenerate.</p>`;
+    });
   });
 }
