@@ -90,7 +90,7 @@
       </div>
       <svg id="chart" viewBox="0 0 900 300" role="img" aria-label="Portfolio value chart"></svg>
     </div>
-    <div id="metrics" class="metrics"></div>
+    <div id="metrics" class="metrics" aria-live="polite"></div>
     <p class="disclaimer">Backtests use historical prices and ignore fees, spreads and taxes. Past performance does not guarantee future results. This tool is educational, not financial advice.</p>
   </section>
 
@@ -104,7 +104,7 @@
       <button id="cardBtn" class="btn btn-ghost" type="button" title="Download share card (PNG)">Download PNG</button>
       <button id="threadBtn" class="btn btn-ghost" type="button">Draft X thread</button>
     </div>
-    <article id="briefOut" class="brief-out">
+    <article id="briefOut" class="brief-out" aria-live="polite">
       <p class="muted">Loading today's brief from CoinGecko data…</p>
     </article>
     <div id="threadWrap" class="hidden">
@@ -142,7 +142,7 @@
 </main>
 
 <footer>
-  <p>Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> · Built for the Superteam Long Tail hackathon (Analytics, Data &amp; Media track) · Educational tool, not financial advice.</p>
+  <p>Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a> · Built for the Superteam Long Tail hackathon (Analytics, Data &amp; Media track) · Educational tool, not financial advice.</p>
 </footer>
 
 <script src="config.js" onerror="void 0"></script>
