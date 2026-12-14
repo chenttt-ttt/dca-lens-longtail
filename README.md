@@ -27,15 +27,40 @@ Built during the Superteam **Long Tail** hackathon (Analytics, Data & Media trac
 - Connect Phantom (read-only): SOL balance via Solana mainnet RPC, valued at the live CoinGecko SOL price.
 - **Sign my DCA plan**: creates an ed25519 `signMessage` commitment record (plan + backtest summary + timestamp) verifiable against your public key. Signing moves no funds and costs nothing.
 
-## Data & attribution
+## Screenshots
 
-All prices, market caps, volumes, trends and history come from the **CoinGecko API** (https://www.coingecko.com). The app degrades gracefully:
+![DCA Lens desktop — backtest result and AI market brief](screenshots/desktop-top.png)
+*Desktop: DCA vs lump-sum backtest with the winner card and market brief above the fold.*
 
-1. **Live** — direct CoinGecko API calls (Demo or Analyst/Pro key optional).
+![DCA Lens desktop — full page](screenshots/desktop-full.png)
+*Desktop full page: parameters, chart, metrics, brief, share card and wallet tools.*
+
+![DCA Lens on mobile](screenshots/mobile-top.png)
+*Mobile: responsive layout with the conclusion first.*
+
+## How CoinGecko API is used
+
+All prices, market caps, volumes, trends and history come from the **CoinGecko API** (https://www.coingecko.com) — it is the core data layer for both the backtest and the market brief. Endpoints used (REST API v3):
+
+- `/coins/markets` — top coins by market cap with current price, 24h/7d change, volume and distance from ATH; powers the coin picker, ticker and brief.
+- `/coins/{id}/market_chart` — daily price history (90–365 days) that the DCA backtest engine simulates scheduled buys against.
+- `/search/trending` — trending searches featured in the AI market brief.
+
+The app degrades gracefully in three tiers:
+
+1. **Live** — direct CoinGecko API calls (Demo or Analyst/Pro key optional; keyless works at lower rate limits).
 2. **Cached** — 10-minute localStorage cache to respect rate limits.
-3. **Snapshot** — a bundled CoinGecko data snapshot (`data/fallback.json`, timestamped) so the tool always opens with real, labeled data even when rate-limited.
+3. **Snapshot** — a bundled, timestamped CoinGecko data snapshot (`data/fallback.json`) so the tool always opens with real, labeled data even when rate-limited or offline.
 
-The current data mode is always shown in the header badge.
+The current data mode (Live / Cached / Snapshot) is always shown in the header badge, and every brief is timestamped with its data state. If you add your own API key via **API Settings**, it is stored only in your browser's localStorage and sent only as a header to CoinGecko — it never enters this repository.
+
+## How Solana is used
+
+Solana integration is read-only and commitment-based; the app never sends transactions or moves funds:
+
+- **Phantom connect** — connects through `window.solana` to get the user's public key.
+- **Balance read** — reads the SOL balance via Solana mainnet JSON-RPC `getBalance`, then values it in USD using the live CoinGecko SOL price.
+- **Plan commitment** — "Sign my DCA plan" uses Phantom `signMessage` to create an ed25519-signed record (plan + backtest summary + timestamp) verifiable against the user's public key. Signing is free and moves no funds.
 
 ## Run locally
 
@@ -74,6 +99,7 @@ data/fallback.json  Timestamped CoinGecko snapshot for offline/rate-limit fallba
 config.example.js   Optional local API-key config template
 .env.example        Environment variable template
 demo-script.md      3-minute demo video script & shot list
+screenshots/        README screenshots (desktop & mobile)
 ```
 
 ## Testing
